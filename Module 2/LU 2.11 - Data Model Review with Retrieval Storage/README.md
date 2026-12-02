@@ -190,33 +190,7 @@ git add migrations/001_retrieval_schema.sql README.md
 git commit -m "fix: repair the incident retrieval schema to match the spec"
 ```
 
-2. Update this `README.md` with exactly **3 retrieval-model decisions** and **1 rejected shape**:
-
-```markdown
-## Retrieval-Model Decisions
-
-### Decision 1: [Embedding storage decision]
-Spec said: ...
-Schema decided: ...
-Reason: ...
-
-### Decision 2: [ON DELETE decision]
-Spec said: ...
-Schema decided: ...
-Reason: ...
-
-### Decision 3: [Filter-metadata / denormalisation decision]
-Spec said: ...
-Schema decided: ...
-Reason: ...
-
-## Rejected Shape
-
-### Shape: [name what you removed or rejected]
-What it was: ...
-Why rejected: ...
-What would break: ...
-```
+2. The required decisions and rejected shape are documented in the section below.
 
 3. Push and open a PR:
 ```bash
@@ -250,3 +224,31 @@ incident-retrieval-repair/
 ├── README.md                      ← this file — update with your decisions
 └── package.json                   ← npm scripts — do not edit
 ```
+
+# Retrieval-Model Decisions
+
+### Decision 1: Embedding Storage
+
+- Spec said: Store each chunk embedding as a required `vector(1536)`.
+- Schema decided: `incident_chunks.embedding` is `vector(1536) NOT NULL`.
+- Reason: pgvector supports cosine similarity search over individual incident chunks.
+
+### Decision 2: ON DELETE Behaviour
+
+- Spec said: Every chunk references an existing incident and is removed when that incident is deleted.
+- Schema decided: `incident_chunks.incident_id` references `incidents(id)` with `ON DELETE CASCADE`.
+- Reason: Chunks have no independent meaning after their incident is deleted, so cascading prevents orphaned retrieval data.
+
+### Decision 3: Filter Metadata and Denormalisation
+
+- Spec said: Store required `team_id BIGINT` and `severity TEXT` on every chunk as denormalised filter metadata.
+- Schema decided: `incident_chunks` stores `team_id BIGINT NOT NULL` and `severity TEXT NOT NULL`.
+- Reason: Retrieval can filter candidate chunks by team and severity without joining each result to `incidents`.
+
+# Rejected Shape
+
+### Shape: Single Embedding Column on incidents
+
+- What it was: One embedding stored directly on each incident row.
+- Why rejected: A long, multi-paragraph incident description must be split into multiple chunks, each with its own embedding.
+- What would break: A single embedding for the entire incident destroys chunk-level retrieval granularity, making it harder to retrieve only the relevant portion of an incident.
